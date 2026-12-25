@@ -1,0 +1,87 @@
+# Builds the RPMs (aarch64, armv7hl) with the Sailfish SDK on every push and
+# on demand. A vX.Y.Z tag also publishes them in a GitHub Release.
+name: Build RPM
+
+on:
+  push:
+    branches: ['**']
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  # Sailfish OS release of the SDK target the packages are built against
+  SFOS_RELEASE: 5.0.0.43
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      # Outside a tag, the run number goes into the package Release so that a
+      # test build is never mistaken for a published version.
+      - name: Mark test builds
+        if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
+        run: |
+          sed -i "s/^Release:.*/Release:    0.ci${{ github.run_number }}/" rpm/harbour-quietude.spec
+
+      - name: Check that the tag matches the spec version
+        if: ${{ startsWith(github.ref, 'refs/tags/v') }}
+        run: |
+          version=$(awk '/^Version:/ {print $2}' rpm/harbour-quietude.spec)
+          test "v${version}" = "${GITHUB_REF_NAME}"
+
+      - name: Build aarch64
+        uses: coderus/github-sfos-build@sfos5
+        with:
+          release: ${{ env.SFOS_RELEASE }}
+          arch: aarch64
+
+      # The build runs in the source tree: drop the objects of the first
+      # architecture before building the second one.
+      - name: Clean the tree
+        run: sudo git clean -fdxq -e RPMS
+
+      - name: Build armv7hl
+        uses: coderus/github-sfos-build@sfos5
+        with:
+          release: ${{ env.SFOS_RELEASE }}
+          arch: armv7hl
+
+      - name: Check the packages
+        run: |
+          sudo apt-get update -q && sudo apt-get install -y -q rpm
+          mkdir dist
+          cp RPMS/harbour-quietude-[0-9]*.rpm dist/
+          ls -l dist
+          test -f dist/harbour-quietude-*.aarch64.rpm
+          test -f dist/harbour-quietude-*.armv7hl.rpm
+          rpm -qpi dist/*.rpm
+          rpm -qplv dist/*.aarch64.rpm
+          rpm -qpR dist/*.aarch64.rpm
+          for f in /usr/bin/harbour-quietude \
+                   /usr/share/harbour-quietude/qml/harbour-quietude.qml \
+                   /usr/share/harbour-quietude/translations/harbour-quietude-fr.qm \
+                   /usr/share/applications/harbour-quietude.desktop; do
+            rpm -qpl dist/*.aarch64.rpm | grep -qx "$f" || { echo "missing: $f"; exit 1; }
+          done
+          (cd dist && sha256sum *.rpm > SHA256SUMS)
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: harbour-quietude-run${{ github.run_number }}
+          path: dist/*
+          if-no-files-found: error
+
+      - name: Publish the release
+        if: ${{ startsWith(github.ref, 'refs/tags/v') }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=${GITHUB_REF_NAME#v}
+          gh release create "$GITHUB_REF_NAME" dist/* \
+            --title "Quiétude $version" --generate-notes

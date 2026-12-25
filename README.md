@@ -42,8 +42,17 @@ On the phone, with the Qt and libsailfishapp development packages installed:
 
 The RPM lands in `~/Downloads/harbour-quietude`.
 
-`build/harbour-quietude --probe` prints what the earbuds report, without
+Every push is also built for aarch64 and armv7hl by the "Build RPM" workflow
+with the Sailfish SDK; a `vX.Y.Z` tag publishes the packages in a Release.
+
+`harbour-quietude --probe` prints what the earbuds report, without
 opening the interface. `tools/make-icons.py` redraws the launcher icons.
+
+## Use of AI
+
+The code was written with an AI assistant, Claude Fable 5.2 (Anthropic),
+directed by the author, who tried each version on his own earbuds. Commits
+made that way end with an `Assisted-by:` line.
 
 ## Licence
 
