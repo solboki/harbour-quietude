@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Quiétude
+Comment=Battery, listening mode and equaliser of Bose earbuds
+Comment[fr]=Batterie, mode d'écoute et égaliseur des écouteurs Bose
+Icon=harbour-quietude
+Exec=harbour-quietude
+X-Nemo-Application-Type=silica-qt5
+
+[X-Sailjail]
+Sandboxing=Disabled
